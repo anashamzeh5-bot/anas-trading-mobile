@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ANAS Trading</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">ANAS Trading</div>
+  <div id="connDot" class="dot dot-off" title="Not connected"></div>
+</header>
+
+<main id="app">
+
+  <!-- Dashboard -->
+  <section id="page-dashboard" class="page active">
+    <div class="card">
+      <div class="card-title">Account</div>
+      <div id="acctGrid" class="kv-grid">
+        <div class="kv"><span>Balance</span><b id="k-balance">-</b></div>
+        <div class="kv"><span>Equity</span><b id="k-equity">-</b></div>
+        <div class="kv"><span>Margin</span><b id="k-margin">-</b></div>
+        <div class="kv"><span>Free margin</span><b id="k-freemargin">-</b></div>
+      </div>
+      <div class="muted" id="feedAge">No data yet.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Open positions</div>
+      <div id="dashPositions" class="list">No data yet.</div>
+    </div>
+  </section>
+
+  <!-- New Trade -->
+  <section id="page-trade" class="page">
+    <div class="card">
+      <div class="card-title">New trade</div>
+      <label>Symbol
+        <select id="t-symbol"></select>
+      </label>
+      <div class="row2">
+        <label>Side
+          <select id="t-side">
+            <option value="buy">Buy</option>
+            <option value="sell">Sell</option>
+          </select>
+        </label>
+        <label>Order type
+          <select id="t-ordertype">
+            <option value="market">Market</option>
+            <option value="limit">Limit</option>
+            <option value="stop">Stop</option>
+          </select>
+        </label>
+      </div>
+      <div class="row2">
+        <label>Entry price (blank = market)
+          <input id="t-price" type="number" step="any" placeholder="market">
+        </label>
+        <label>Deviation (points)
+          <input id="t-deviation" type="number" value="20">
+        </label>
+      </div>
+
+      <div class="card-subtitle">Position size</div>
+      <div class="row2">
+        <label>Size by
+          <select id="t-sizemode">
+            <option value="lot">Fixed lot</option>
+            <option value="risk">Risk amount</option>
+          </select>
+        </label>
+        <label id="t-lot-wrap">Lot
+          <input id="t-lot" type="number" step="any" value="0.01">
+        </label>
+      </div>
+      <div class="row2 hidden" id="t-risk-wrap">
+        <label>Risk amount
+          <input id="t-risk" type="number" step="any" placeholder="e.g. 50">
+        </label>
+        <label>Pip value / lot (manual)
+          <input id="t-pipvalue" type="number" step="any" placeholder="e.g. 10">
+        </label>
+      </div>
+      <div class="muted" id="t-lotResult"></div>
+
+      <div class="card-subtitle">Stop loss / take profit</div>
+      <div class="row2">
+        <label>SL (pips, blank = none)
+          <input id="t-slpips" type="number" step="any">
+        </label>
+        <label>TP (pips, blank = none)
+          <input id="t-tppips" type="number" step="any">
+        </label>
+      </div>
+      <label>Comment
+        <input id="t-comment" type="text" maxlength="24" placeholder="mobile">
+      </label>
+
+      <button id="t-submit" class="btn btn-primary">Send order</button>
+      <div class="muted small">
+        Risk sizing here uses the manual pip value you enter (the phone has no live
+        broker pip-value feed). For an exact size, check the pip value on ANAS Trading
+        on your PC first, or size by fixed lot.
+      </div>
+      <div id="t-status" class="status"></div>
+    </div>
+  </section>
+
+  <!-- My Trades -->
+  <section id="page-mytrades" class="page">
+    <div class="card">
+      <div class="card-title">My trades
+        <button class="btn btn-ghost btn-small" id="mt-refresh">&#8635; Refresh</button>
+      </div>
+      <div id="mtList" class="list">No data yet.</div>
+    </div>
+  </section>
+
+  <!-- Signals -->
+  <section id="page-signals" class="page">
+    <div class="card">
+      <div class="card-title">ANAS signals</div>
+      <div id="sigList" class="list">No data yet.</div>
+    </div>
+  </section>
+
+  <!-- Desk reports -->
+  <section id="page-desk" class="page">
+    <div class="card">
+      <div class="card-title">Desk reports
+        <button class="btn btn-ghost btn-small" id="desk-refresh">&#8635; Refresh</button>
+      </div>
+      <div id="deskStatus" class="muted">Not loaded yet.</div>
+      <div id="deskList" class="list"></div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="page-settings" class="page">
+    <div class="card">
+      <div class="card-title">Cloud relay</div>
+      <label>Relay URL (Apps Script deployment)
+        <input id="s-relayurl" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+      </label>
+      <label>Relay secret
+        <input id="s-relaysecret" type="password" placeholder="must match CloudSecret in CloudBridge">
+      </label>
+      <div class="muted small">Must match CloudUrl / CloudSecret in ANAS_CloudBridge.mq5 on your terminal.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Desk reports (GitHub)</div>
+      <label>Repo (owner/name)
+        <input id="s-ghrepo" type="text" placeholder="anashamzeh5-bot/anas-trading-feed-relay">
+      </label>
+      <label>Personal access token
+        <input id="s-ghtoken" type="password" placeholder="stored on this device only">
+      </label>
+      <div class="muted small">Read-only access to your private relay repo's reports.json. Stored only in this browser, sent only to GitHub.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Refresh</div>
+      <label>Auto-refresh every
+        <select id="s-interval">
+          <option value="5000">5 seconds</option>
+          <option value="10000" selected>10 seconds</option>
+          <option value="30000">30 seconds</option>
+          <option value="0">Off (manual only)</option>
+        </select>
+      </label>
+    </div>
+
+    <button id="s-save" class="btn btn-primary">Save settings</button>
+    <div id="s-status" class="status"></div>
+
+    <div class="muted small" style="margin-top:18px;">
+      ANAS Trading mobile - phase 1. Journal / performance history / forward test / risk lab are
+      not in this build yet; they need a trade-history endpoint added to the relay first.
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button class="tab active" data-page="dashboard">
+    <span class="tab-ic">&#9632;</span><span>Home</span>
+  </button>
+  <button class="tab" data-page="trade">
+    <span class="tab-ic">+</span><span>Trade</span>
+  </button>
+  <button class="tab" data-page="mytrades">
+    <span class="tab-ic">&#9776;</span><span>Trades</span>
+  </button>
+  <button class="tab" data-page="signals">
+    <span class="tab-ic">&#9733;</span><span>Signals</span>
+  </button>
+  <button class="tab" data-page="desk">
+    <span class="tab-ic">&#9993;</span><span>Desk</span>
+  </button>
+  <button class="tab" data-page="settings">
+    <span class="tab-ic">&#9881;</span><span>Rules</span>
+  </button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
