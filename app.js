@@ -196,6 +196,15 @@
     });
   }
 
+  // age is in H4 bars back from "now" (0 = current/forming bar). Turn it into a
+  // rough human time span so "age":39 reads as something useful.
+  function barsAgoText(ageBars) {
+    var hours = ageBars * 4;
+    if (hours < 24) return hours + 'h ago';
+    var days = Math.round(hours / 24);
+    return days + 'd ago';
+  }
+
   function renderSignals() {
     var el = $('sigList');
     var syms = symbolList();
@@ -205,11 +214,22 @@
       if (c && c.signal) rows.push([s, c.signal]);
     });
     if (!rows.length) { el.innerHTML = '<div class="muted">No signal data in the feed yet.</div>'; return; }
+    // Most recent first.
+    rows.sort(function (a, b) { return (a[1].age || 0) - (b[1].age || 0); });
     el.innerHTML = rows.map(function (r) {
       var sym = r[0], sig = r[1];
+      var dir = sig.dir || 'none';
+      var dirLabel = dir === 'buy' ? 'BUY' : dir === 'sell' ? 'SELL' : 'NONE';
+      var dirColor = dir === 'buy' ? 'var(--green)' : dir === 'sell' ? 'var(--red)' : 'var(--sub)';
+      var approxNote = sig.attached === false
+        ? '<div class="item-row"><span class="muted" style="font-size:11px;">No live chart for this pair - using default indicator settings, not your tuned profile</span></div>'
+        : '';
       return '<div class="item">' +
-        '<div class="item-head"><span class="item-sym">' + sym + '</span></div>' +
-        '<pre style="margin:0;font-size:12px;white-space:pre-wrap;color:var(--sub)">' + JSON.stringify(sig, null, 1) + '</pre>' +
+        '<div class="item-head"><span class="item-sym">' + sym + '</span>' +
+        '<span style="color:' + dirColor + ';font-weight:700;">' + dirLabel + '</span></div>' +
+        '<div class="item-row"><span>Grade</span><span>' + (sig.grade != null ? sig.grade : '-') + '</span></div>' +
+        '<div class="item-row"><span>Signal age</span><span>' + barsAgoText(sig.age || 0) + '</span></div>' +
+        approxNote +
         '</div>';
     }).join('');
   }
