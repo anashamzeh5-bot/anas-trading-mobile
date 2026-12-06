@@ -221,6 +221,14 @@
       var dir = sig.dir || 'none';
       var dirLabel = dir === 'buy' ? 'BUY' : dir === 'sell' ? 'SELL' : 'NONE';
       var dirColor = dir === 'buy' ? 'var(--green)' : dir === 'sell' ? 'var(--red)' : 'var(--sub)';
+      var c = FEED.data.charts[sym];
+      var digits = (c && c.tick && c.tick.digits) || 5;
+      var priceRows = '';
+      if (sig.entry != null) priceRows += '<div class="item-row"><span>Entry</span><span>' + fmt(sig.entry, digits) + '</span></div>';
+      if (sig.sl != null) priceRows += '<div class="item-row"><span>Stop loss</span><span>' + fmt(sig.sl, digits) + '</span></div>';
+      if (sig.tp1 != null) priceRows += '<div class="item-row"><span>Target 1</span><span>' + fmt(sig.tp1, digits) + '</span></div>';
+      if (sig.tp2 != null) priceRows += '<div class="item-row"><span>Target 2</span><span>' + fmt(sig.tp2, digits) + '</span></div>';
+      if (sig.tp3 != null) priceRows += '<div class="item-row"><span>Target 3</span><span>' + fmt(sig.tp3, digits) + '</span></div>';
       var approxNote = sig.attached === false
         ? '<div class="item-row"><span class="muted" style="font-size:11px;">No live chart for this pair - using default indicator settings, not your tuned profile</span></div>'
         : '';
@@ -229,6 +237,7 @@
         '<span style="color:' + dirColor + ';font-weight:700;">' + dirLabel + '</span></div>' +
         '<div class="item-row"><span>Grade</span><span>' + (sig.grade != null ? sig.grade : '-') + '</span></div>' +
         '<div class="item-row"><span>Signal age</span><span>' + barsAgoText(sig.age || 0) + '</span></div>' +
+        priceRows +
         approxNote +
         '</div>';
     }).join('');
