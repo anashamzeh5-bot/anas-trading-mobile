@@ -1,8 +1,15 @@
-// ANAS Trading PWA - minimal offline shell cache.
-// Live data (feed, commands, desk reports) always goes to the network -
+// ANAS Trading PWA - app-shell cache.
+// Live data (feed, commands, ledger) always goes to the network -
 // never cache those, or the app could show stale prices/positions.
+//
+// Strategy: network-first for the app shell itself, falling back to the
+// cached copy only when offline. This is what makes app.js/index.html/
+// styles.css updates show up right away on reload instead of waiting for
+// the browser's own (unreliable, sometimes hours-later) service-worker
+// update check. Bump CACHE_NAME any time you want to force every phone
+// to drop its old cache immediately (this bump, v1 -> v2, does that now).
 
-const CACHE_NAME = 'anas-trading-shell-v1';
+const CACHE_NAME = 'anas-trading-shell-v2';
 const SHELL_FILES = [
   './index.html',
   './styles.css',
@@ -28,11 +35,17 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Only serve the app shell from cache, and only for same-origin GETs.
-  // Everything else (the relay, GitHub API) always goes straight to the network.
+  // Only handle the app shell itself, and only same-origin GETs.
+  // Everything else (the relay, any API) always goes straight to the network
+  // and is never touched here.
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((fresh) => {
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, fresh.clone()));
+        return fresh;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
