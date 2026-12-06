@@ -134,14 +134,54 @@
     </div>
   </section>
 
-  <!-- Desk reports -->
-  <section id="page-desk" class="page">
+  <!-- Ledger / P&L / Risk -->
+  <section id="page-ledger" class="page">
     <div class="card">
-      <div class="card-title">Desk reports
-        <button class="btn btn-ghost btn-small" id="desk-refresh">&#8635; Refresh</button>
+      <div class="card-title">P&amp;L summary
+        <button class="btn btn-ghost btn-small" id="ledger-refresh">&#8635; Refresh</button>
       </div>
-      <div id="deskStatus" class="muted">Not loaded yet.</div>
-      <div id="deskList" class="list"></div>
+      <div class="kv-grid">
+        <div class="kv"><span>Realized P/L</span><b id="pnl-total">-</b></div>
+        <div class="kv"><span>Closed trades</span><b id="pnl-count">-</b></div>
+        <div class="kv"><span>Win rate</span><b id="pnl-winrate">-</b></div>
+        <div class="kv"><span>Last 7 days</span><b id="pnl-week">-</b></div>
+      </div>
+      <div class="muted" id="ledgerStatus">Not loaded yet.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Exposure now</div>
+      <div class="kv-grid">
+        <div class="kv"><span>Open positions</span><b id="risk-openct">-</b></div>
+        <div class="kv"><span>Floating P/L</span><b id="risk-floating">-</b></div>
+        <div class="kv"><span>Margin used</span><b id="risk-marginpct">-</b></div>
+        <div class="kv"><span>Margin level</span><b id="risk-marginlevel">-</b></div>
+      </div>
+      <div id="riskBySymbol" class="list"></div>
+      <div class="muted small">
+        WARN/BREACH badges match the limits set in ANAS_CloudBridge's EA inputs
+        (margin, floating loss, open positions, per-group lots). Daily-loss limit
+        is EA-only and triggers phone push alerts even when this app is closed.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Recent trades</div>
+      <div id="ledgerTrades" class="list">No data yet.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Deposits / withdrawals</div>
+      <div id="ledgerCashflow" class="list">No data yet.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Balance / equity snapshot</div>
+      <div class="kv-grid">
+        <div class="kv"><span>Balance</span><b id="eq-balance">-</b></div>
+        <div class="kv"><span>Equity</span><b id="eq-equity">-</b></div>
+      </div>
+      <div class="muted small" id="eq-asof"></div>
     </div>
   </section>
 
@@ -156,17 +196,6 @@
         <input id="s-relaysecret" type="password" placeholder="must match CloudSecret in CloudBridge">
       </label>
       <div class="muted small">Must match CloudUrl / CloudSecret in ANAS_CloudBridge.mq5 on your terminal.</div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">Desk reports (GitHub)</div>
-      <label>Repo (owner/name)
-        <input id="s-ghrepo" type="text" placeholder="anashamzeh5-bot/anas-trading-feed-relay">
-      </label>
-      <label>Personal access token
-        <input id="s-ghtoken" type="password" placeholder="stored on this device only">
-      </label>
-      <div class="muted small">Read-only access to your private relay repo's reports.json. Stored only in this browser, sent only to GitHub.</div>
     </div>
 
     <div class="card">
@@ -185,8 +214,8 @@
     <div id="s-status" class="status"></div>
 
     <div class="muted small" style="margin-top:18px;">
-      ANAS Trading mobile - phase 1. Journal / performance history / forward test / risk lab are
-      not in this build yet; they need a trade-history endpoint added to the relay first.
+      ANAS Trading mobile - phase 2. Ledger/P&amp;L/exposure now read from the cloud relay's
+      Google Sheet. Configured risk limits and breach alerts are not in this build yet.
     </div>
   </section>
 
@@ -205,8 +234,8 @@
   <button class="tab" data-page="signals">
     <span class="tab-ic">&#9733;</span><span>Signals</span>
   </button>
-  <button class="tab" data-page="desk">
-    <span class="tab-ic">&#9993;</span><span>Desk</span>
+  <button class="tab" data-page="ledger">
+    <span class="tab-ic">$</span><span>Ledger</span>
   </button>
   <button class="tab" data-page="settings">
     <span class="tab-ic">&#9881;</span><span>Rules</span>

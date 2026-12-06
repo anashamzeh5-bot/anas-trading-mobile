@@ -1,4 +1,4 @@
-/* ANAS Trading - mobile PWA, phase 1
+/* ANAS Trading - mobile PWA, phase 2
  * Talks to ANAS_CloudBridge.mq5 through the Apps Script cloud relay (Code.gs).
  * No build step - plain JS, runs straight off the static files.
  */
@@ -9,7 +9,6 @@
   var SETTINGS_KEY = 'anas_trading_settings_v1';
   var DEFAULT_SETTINGS = {
     relayUrl: '', relaySecret: '',
-    ghRepo: 'anashamzeh5-bot/anas-trading-feed-relay', ghToken: '',
     interval: 10000
   };
 
@@ -23,23 +22,6 @@
   function saveSettings(s) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
 
   var ST = loadSettings();
-
-  // ---- desk analyst display names (mirrors the desktop app) --------------
-  var DESK_NAMES = {
-    hafs_briefing: ['Hafs', 'Desk Manager - compiled briefing'],
-    ahmed: ['Ahmed', 'Volatility / Events'],
-    mohammed: ['Mohammed', 'Directional Analyst'],
-    helwa: ['Helwa', 'Risk Analyst'],
-    yousef_4h: ['Yousef', 'Chart Analyst - 4H'],
-    yousef_daily: ['Yousef', 'Chart Analyst - Daily'],
-    yousef_weekly: ['Yousef', 'Chart Analyst - Weekly'],
-    ali: ['Ali', 'News Analyst'],
-    elia: ['Elia', 'Macro Analyst'],
-    batool: ['Batool', 'Sentiment Analyst'],
-    bahar: ['Bahar', 'Statistics Analyst']
-  };
-  var DESK_ORDER = ['hafs_briefing', 'ahmed', 'mohammed', 'helwa', 'yousef_4h', 'yousef_daily',
-    'yousef_weekly', 'ali', 'elia', 'batool', 'bahar'];
 
   // ---- small helpers -------------------------------------------------------
   function $(id) { return document.getElementById(id); }
@@ -58,9 +40,10 @@
     var d = $('connDot');
     d.className = 'dot dot-' + state;
   }
+  function pnlColor(v) { return v >= 0 ? 'var(--green)' : 'var(--red)'; }
 
   // ---- navigation -----------------------------------------------------------
-  var PAGES = ['dashboard', 'trade', 'mytrades', 'signals', 'desk', 'settings'];
+  var PAGES = ['dashboard', 'trade', 'mytrades', 'signals', 'ledger', 'settings'];
   function showPage(name) {
     PAGES.forEach(function (p) {
       $('page-' + p).classList.toggle('active', p === name);
@@ -68,7 +51,7 @@
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-page') === name);
     });
-    if (name === 'desk' && !DESK.loaded) refreshDesk();
+    if (name === 'ledger' && !LEDGER.loaded) refreshLedger();
   }
   document.querySelectorAll('.tab').forEach(function (t) {
     t.addEventListener('click', function () { showPage(t.getAttribute('data-page')); });
@@ -149,6 +132,7 @@
     renderDashboardPositions();
     renderMyTrades();
     renderSignals();
+    renderRisk();
   }
 
   function symbolList() {
@@ -229,6 +213,171 @@
         '</div>';
     }).join('');
   }
+
+  // ---- Ledger / P&L / exposure (reads the relay's Google Sheet) -------------------
+  var LEDGER = { loaded: false, busy: false };
+
+  // Same default numbers as the Warn/Breach inputs in ANAS_CloudBridge.mq5 (v1.07's
+  // risk monitor). These are a starting-point assumption, not tuned to this account -
+  // if you change the EA's inputs, change these to match so the badges here agree
+  // with the phone alerts CloudBridge actually sends.
+  var RISK_LIMITS = {
+    marginWarn: 25, marginBreach: 40,          // margin used, % of equity
+    floatWarn: 4, floatBreach: 7,              // floating loss, % of equity
+    posWarn: 8, posBreach: 12,                 // open position count
+    groupWarn: 0.06, groupBreach: 0.10         // gross lots in one correlated group
+  };
+  function riskGroupOf(sym) {
+    var s = String(sym || '').toUpperCase();
+    if (s.indexOf('XAU') >= 0 || s.indexOf('XAG') >= 0) return 'Metals';
+    if (s.indexOf('BRENT') >= 0 || s.indexOf('OIL') >= 0 || s.indexOf('WTI') >= 0) return 'Energy';
+    if (s.indexOf('US30') >= 0 || s.indexOf('US100') >= 0 || s.indexOf('US500') >= 0 || s.indexOf('US2000') >= 0 ||
+      s.indexOf('JPN225') >= 0 || s.indexOf('GER') >= 0 || s.indexOf('SPOT') >= 0 || s.indexOf('NAS') >= 0 ||
+      s.indexOf('SPX') >= 0 || s.indexOf('DOW') >= 0) return 'Indices';
+    return 'FX';
+  }
+  function levelColor(level) {
+    return level === 'breach' ? 'var(--red)' : level === 'warn' ? 'var(--amber)' : 'var(--green)';
+  }
+  function levelOf(value, warn, breach) {
+    if (value >= breach) return 'breach';
+    if (value >= warn) return 'warn';
+    return 'ok';
+  }
+  function badge(level) {
+    var label = level === 'breach' ? 'BREACH' : level === 'warn' ? 'WARN' : 'OK';
+    return '<span style="color:' + levelColor(level) + ';font-weight:700;">' + label + '</span>';
+  }
+
+  function renderRisk() {
+    if (!FEED.data) return;
+    var acc = FEED.data.account || {};
+    var positions = positionsList();
+    var floating = positions.reduce(function (s, p) { return s + (parseFloat(p.profit) || 0); }, 0);
+    var margin = parseFloat(acc.margin) || 0;
+    var equity = parseFloat(acc.equity) || 0;
+    var marginPct = equity > 0 ? (margin / equity * 100) : 0;
+    var floatLossPct = (equity > 0 && floating < 0) ? (-floating / equity * 100) : 0;
+
+    var marginLevel = levelOf(marginPct, RISK_LIMITS.marginWarn, RISK_LIMITS.marginBreach);
+    var floatLevel = levelOf(floatLossPct, RISK_LIMITS.floatWarn, RISK_LIMITS.floatBreach);
+    var posLevel = levelOf(positions.length, RISK_LIMITS.posWarn, RISK_LIMITS.posBreach);
+
+    $('risk-openct').innerHTML = positions.length + ' ' + badge(posLevel);
+    $('risk-floating').textContent = fmt(floating, 2);
+    $('risk-floating').style.color = pnlColor(floating);
+    $('risk-marginpct').innerHTML = (equity > 0 ? fmt(marginPct, 1) + '% ' : '- ') + badge(marginLevel);
+    $('risk-marginlevel').textContent = margin > 0 ? fmt(equity / margin * 100, 1) + '%' : (positions.length ? 'no margin used' : '-');
+
+    var bySym = {}, byGroup = {};
+    positions.forEach(function (p) {
+      var sym = p.symbol || '?';
+      bySym[sym] = bySym[sym] || { buy: 0, sell: 0 };
+      var vol = parseFloat(p.volume) || 0;
+      if (p.side === 'sell') bySym[sym].sell += vol; else bySym[sym].buy += vol;
+      var grp = riskGroupOf(sym);
+      byGroup[grp] = (byGroup[grp] || 0) + vol;
+    });
+    var keys = Object.keys(bySym).sort();
+    var el = $('riskBySymbol');
+    var rows = [];
+    if (floatLevel !== 'ok') {
+      rows.push('<div class="item-row"><span>Floating loss</span><span>' + fmt(floatLossPct, 1) + '% of equity ' + badge(floatLevel) + '</span></div>');
+    }
+    Object.keys(byGroup).sort().forEach(function (g) {
+      var lots = byGroup[g];
+      var gl = levelOf(lots, RISK_LIMITS.groupWarn, RISK_LIMITS.groupBreach);
+      rows.push('<div class="item-row"><span>' + g + ' group</span><span>' + fmt(lots, 2) + ' lots ' + (gl !== 'ok' ? badge(gl) : '') + '</span></div>');
+    });
+    keys.forEach(function (s) {
+      var b = bySym[s];
+      var parts = [];
+      if (b.buy) parts.push('buy ' + fmt(b.buy, 2));
+      if (b.sell) parts.push('sell ' + fmt(b.sell, 2));
+      rows.push('<div class="item-row"><span>' + s + '</span><span>' + parts.join(' / ') + '</span></div>');
+    });
+    el.innerHTML = rows.length ? rows.join('') : '<div class="muted">No open exposure.</div>';
+  }
+
+  function renderPnlSummary(rows) {
+    var total = 0, wins = 0, weekTotal = 0;
+    var weekCutoff = Date.now() - 7 * 86400 * 1000;
+    rows.forEach(function (r) {
+      var p = parseFloat(r['Profit']) || 0;
+      total += p;
+      if (p > 0) wins++;
+      var t = Date.parse(r['Time (UTC)']);
+      if (!isNaN(t) && t >= weekCutoff) weekTotal += p;
+    });
+    $('pnl-total').textContent = fmt(total, 2);
+    $('pnl-total').style.color = pnlColor(total);
+    $('pnl-count').textContent = rows.length;
+    $('pnl-winrate').textContent = rows.length ? fmt(wins / rows.length * 100, 1) + '%' : '-';
+    $('pnl-week').textContent = fmt(weekTotal, 2);
+    $('pnl-week').style.color = pnlColor(weekTotal);
+  }
+
+  function renderLedgerTrades(rows) {
+    var el = $('ledgerTrades');
+    if (!rows.length) { el.innerHTML = '<div class="muted">No closed trades yet.</div>'; return; }
+    var recent = rows.slice(-20).reverse();
+    el.innerHTML = recent.map(function (r) {
+      var p = parseFloat(r['Profit']) || 0;
+      var side = String(r['Side'] || '').toLowerCase();
+      return '<div class="item">' +
+        '<div class="item-head"><span class="item-sym">' + r['Symbol'] + '</span>' +
+        '<span class="item-side-' + (side === 'sell' ? 'sell' : 'buy') + '">' + side.toUpperCase() + ' ' + fmt(r['Volume'], 2) + '</span></div>' +
+        '<div class="item-row"><span>' + (r['Time (UTC)'] ? new Date(r['Time (UTC)']).toLocaleString() : '') + '</span>' +
+        '<span style="color:' + pnlColor(p) + '">' + fmt(p, 2) + '</span></div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function renderCashflow(rows) {
+    var el = $('ledgerCashflow');
+    if (!rows.length) { el.innerHTML = '<div class="muted">No deposits/withdrawals recorded.</div>'; return; }
+    var recent = rows.slice(-20).reverse();
+    el.innerHTML = recent.map(function (r) {
+      var amt = parseFloat(r['Amount']) || 0;
+      return '<div class="item-row"><span>' +
+        (r['Time (UTC)'] ? new Date(r['Time (UTC)']).toLocaleDateString() : '') + ' - ' + (r['Type'] || '') + '</span>' +
+        '<span style="color:' + pnlColor(amt) + '">' + fmt(amt, 2) + '</span></div>';
+    }).join('');
+  }
+
+  function renderEquitySnap(rows) {
+    if (!rows.length) { $('eq-asof').textContent = 'No snapshots yet.'; return; }
+    var last = rows[rows.length - 1];
+    $('eq-balance').textContent = fmt(last['Balance'], 2);
+    $('eq-equity').textContent = fmt(last['Equity'], 2);
+    $('eq-asof').textContent = last['Timestamp (UTC)'] ? 'As of ' + new Date(last['Timestamp (UTC)']).toLocaleString() : '';
+  }
+
+  function refreshLedger() {
+    if (LEDGER.busy) return;
+    if (!ST.relayUrl || !ST.relaySecret) { $('ledgerStatus').textContent = 'Set the relay URL and secret in My rules first.'; return; }
+    LEDGER.busy = true;
+    $('ledgerStatus').textContent = 'Loading...';
+    Promise.all([
+      relayGet('ledger_read', '&limit=1000'),
+      relayGet('cashflow_read', '&limit=500'),
+      relayGet('equity_read', '&limit=50')
+    ]).then(function (res) {
+      LEDGER.loaded = true; LEDGER.busy = false;
+      var ledgerRows = res[0].rows || [];
+      var cashflowRows = res[1].rows || [];
+      var equityRows = res[2].rows || [];
+      renderPnlSummary(ledgerRows);
+      renderLedgerTrades(ledgerRows);
+      renderCashflow(cashflowRows);
+      renderEquitySnap(equityRows);
+      $('ledgerStatus').textContent = ledgerRows.length + ' closed trades - updated ' + new Date().toLocaleTimeString();
+    }).catch(function (err) {
+      LEDGER.busy = false;
+      $('ledgerStatus').textContent = 'Could not load: ' + err.message;
+    });
+  }
+  $('ledger-refresh').addEventListener('click', refreshLedger);
 
   // ---- command actions --------------------------------------------------------
   function setStatus(el, text, cls) { el.textContent = text; el.className = 'status ' + (cls || ''); }
@@ -339,71 +488,17 @@
     });
   });
 
-  // ---- Desk reports (GitHub) ----------------------------------------------------
-  var DESK = { loaded: false, busy: false };
-
-  function parseIso(s) { var t = Date.parse(s); return isNaN(t) ? null : t; }
-
-  function refreshDesk() {
-    if (DESK.busy) return;
-    if (!ST.ghToken) { $('deskStatus').textContent = 'Set a GitHub token in My rules first.'; return; }
-    DESK.busy = true;
-    $('deskStatus').textContent = 'Loading from GitHub...';
-    var url = 'https://api.github.com/repos/' + ST.ghRepo + '/contents/reports.json';
-    fetch(url, {
-      headers: { Authorization: 'Bearer ' + ST.ghToken, Accept: 'application/vnd.github.raw' }
-    }).then(function (r) {
-      if (!r.ok) throw new Error('GitHub HTTP ' + r.status);
-      return r.json();
-    }).then(function (data) {
-      DESK.loaded = true; DESK.busy = false;
-      renderDesk(data, null);
-    }).catch(function (err) {
-      DESK.busy = false;
-      renderDesk(null, err);
-    });
-  }
-
-  function renderDesk(data, err) {
-    var list = $('deskList');
-    list.innerHTML = '';
-    if (err) { $('deskStatus').textContent = 'Could not load: ' + err.message; return; }
-    if (!data) { $('deskStatus').textContent = 'No reports found.'; return; }
-
-    var keys = DESK_ORDER.filter(function (k) { return data[k]; })
-      .concat(Object.keys(data).filter(function (k) { return DESK_ORDER.indexOf(k) < 0; }));
-
-    keys.forEach(function (k) {
-      var r = data[k];
-      var nameRole = DESK_NAMES[k] || [k, ''];
-      var ageMs = r.receivedAt ? Date.now() - parseIso(r.receivedAt) : null;
-      var age = r.receivedAt ? ageText(r.receivedAt) : '';
-      var box = document.createElement('div');
-      box.className = 'desk-box';
-      box.innerHTML = '<div class="desk-head"><span class="desk-name">' + nameRole[0] +
-        (nameRole[1] ? ' <span class="muted">- ' + nameRole[1] + '</span>' : '') + '</span><span>' + age + '</span></div>' +
-        '<div class="desk-body"></div>';
-      box.querySelector('.desk-body').textContent = r.text || '';
-      list.appendChild(box);
-    });
-    $('deskStatus').textContent = keys.length + ' reports - ' + ST.ghRepo;
-  }
-  $('desk-refresh').addEventListener('click', refreshDesk);
   $('mt-refresh').addEventListener('click', pollFeed);
 
   // ---- Settings page ----------------------------------------------------------
   function loadSettingsIntoForm() {
     $('s-relayurl').value = ST.relayUrl;
     $('s-relaysecret').value = ST.relaySecret;
-    $('s-ghrepo').value = ST.ghRepo;
-    $('s-ghtoken').value = ST.ghToken;
     $('s-interval').value = String(ST.interval);
   }
   $('s-save').addEventListener('click', function () {
     ST.relayUrl = $('s-relayurl').value.trim();
     ST.relaySecret = $('s-relaysecret').value.trim();
-    ST.ghRepo = $('s-ghrepo').value.trim() || DEFAULT_SETTINGS.ghRepo;
-    ST.ghToken = $('s-ghtoken').value.trim();
     ST.interval = parseInt($('s-interval').value, 10) || 0;
     saveSettings(ST);
     setStatus($('s-status'), 'Saved.', 'ok');
